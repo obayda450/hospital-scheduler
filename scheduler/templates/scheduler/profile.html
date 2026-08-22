@@ -1,0 +1,100 @@
+{% extends "scheduler/layout.html" %}
+
+{% block body %}
+<div class="container mt-5" style="max-width: 800px;">
+    <h2 class="mb-4 fw-bold" style="color: var(--primary-dark-green);">My Profile</h2>
+
+    <!-- Success Messages -->
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags }} fw-bold">{{ message }}</div>
+        {% endfor %}
+    {% endif %}
+
+    <div class="row">
+        <!-- LEFT COLUMN: User Details & Vacation -->
+        <div class="col-md-5 mb-4">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-body text-center mt-3">
+                    <!-- A placeholder avatar -->
+                    <div class="bg-primary text-white rounded-circle d-inline-flex justify-content-center align-items-center mb-3" style="width: 80px; height: 80px; font-size: 2rem; font-weight: bold;">
+                        {{ user.username|make_list|first|upper }}
+                    </div>
+                    
+                    <h4 class="fw-bold">Dr. {{ user.username }}</h4>
+                    <p class="text-muted small mb-2">{{ user.email }}</p>
+                    
+                    {% if user.is_scheduler or user.is_superuser %}
+                        <span class="badge bg-danger mb-4">Scheduler / Admin</span>
+                    {% else %}
+                        <span class="badge bg-primary mb-4">Staff Doctor</span>
+                    {% endif %}
+
+                    <hr>
+
+                    <!-- Vacation Toggle -->
+                    <h6 class="fw-bold mt-4 mb-3">Vacation Status</h6>
+                    <form method="POST">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="toggle_vacation">
+                        {% if user.is_on_vacation %}
+                            <div class="alert alert-warning py-2 small fw-bold">Currently on Vacation</div>
+                            <button type="submit" class="btn btn-outline-success btn-sm fw-bold w-100">Return to Active Duty</button>
+                        {% else %}
+                            <div class="alert alert-success py-2 small fw-bold">Active & Available</div>
+                            <button type="submit" class="btn btn-outline-warning text-dark btn-sm fw-bold w-100">Set Status to Vacation</button>
+                        {% endif %}
+                    </form>
+                    <p class="text-muted mt-2 mb-0" style="font-size: 0.65rem;">
+                        * Turning on vacation prevents you from being assigned shifts in the <strong>next</strong> generated cycle.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- RIGHT COLUMN: Current Cycle Wallet/Limits -->
+        <div class="col-md-7 mb-4">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-header bg-dark text-white fw-bold py-3">
+                    Active Cycle Usage
+                </div>
+                <div class="card-body">
+                    {% if not cycle %}
+                        <p class="text-muted text-center mt-4">No active cycle is currently published.</p>
+                    {% else %}
+                        <p class="text-muted small mb-4">Tracking limits for: <strong>{{ cycle.start_date|date:"M d" }} - {{ cycle.end_date|date:"M d, Y" }}</strong></p>
+
+                        <!-- Unavailability Progress -->
+                        <h6 class="fw-bold mb-1">Requested Days Off</h6>
+                        <div class="d-flex justify-content-between small text-muted mb-1">
+                            <span>Used: {{ used_unavailabilities }}</span>
+                            <span>Limit: {{ user.allowed_unavailability }}</span>
+                        </div>
+                        <div class="progress mb-4" style="height: 20px;">
+                            <div class="progress-bar {% if unavailability_pct >= 100 %}bg-danger{% else %}bg-info{% endif %} progress-bar-striped progress-bar-animated" 
+                                 role="progressbar" 
+                                 style="width: {{ unavailability_pct }}%;">
+                                {{ unavailability_pct }}%
+                            </div>
+                        </div>
+
+                        <!-- Trades Progress -->
+                        <h6 class="fw-bold mb-1">Initiated Trades</h6>
+                        <div class="d-flex justify-content-between small text-muted mb-1">
+                            <span>Used: {{ used_trades }}</span>
+                            <span>Limit: {{ user.allowed_trades }}</span>
+                        </div>
+                        <div class="progress mb-2" style="height: 20px;">
+                            <div class="progress-bar {% if trades_pct >= 100 %}bg-danger{% else %}bg-success{% endif %} progress-bar-striped progress-bar-animated" 
+                                 role="progressbar" 
+                                 style="width: {{ trades_pct }}%;">
+                                {{ trades_pct }}%
+                            </div>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

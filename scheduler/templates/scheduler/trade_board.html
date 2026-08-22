@@ -1,0 +1,355 @@
+{% extends "scheduler/layout.html" %}
+
+{% block body %}
+<div class="container mt-4">
+    <h2 class="mb-4" style="color: var(--primary-dark-green);">Shift Trade Board</h2>
+    <input type="hidden" id="current-cycle-id" value="{{ cycle.id }}">
+
+    {% if error %}
+        <div class="alert alert-warning">{{ error }}</div>
+    {% else %}
+     
+    <div class="row">
+        <!-- LEFT COLUMN: Creating a New Trade -->
+        <div class="col-md-4 mb-4">
+            <div class="card shadow-sm border-primary">
+                <div class="card-header bg-primary text-white fw-bold">Initiate a Trade</div>
+                <div class="card-body">
+                    <p class="small text-muted mb-3">You have used X of {{ user.allowed_trades }} allowed trades this cycle.</p>
+                    
+                    <label class="fw-bold small">Shift to Give Away:</label>
+                    <select class="form-select mb-3" id="give-away-select">
+                        {% for a in my_assignments %}
+                            <!-- ADDED data-work-type here -->
+                            <option value="{{ a.id }}" data-work-type="{{ a.work_type }}">{{ a.date|date:"D, M d" }} - {{ a.work_type }}</option>
+                        {% endfor %}
+                    </select>
+
+                    <label class="fw-bold small">Trade Type:</label>
+                    <select class="form-select mb-3" id="trade-type-select">
+                        <option value="Open">Open (Broadcast to everyone)</option>
+                        <option value="Direct">Direct (Target a specific shift)</option>
+                    </select>
+
+                    <div id="direct-target-container" class="d-none mb-3">
+                        <label class="fw-bold small">Shift to Target:</label>
+                        <select class="form-select" id="target-select">
+                            {% for a in other_assignments %}
+                                <!-- ADDED data-work-type here -->
+                                <option value="{{ a.id }}" data-doc-id="{{ a.doctor.id }}" data-work-type="{{ a.work_type }}">
+                                    {{ a.date|date:"D, M d" }} - {{ a.work_type }} (Dr. {{ a.doctor.username }})
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <button class="btn btn-primary w-100 fw-bold" id="submit-trade-btn">Submit Trade</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- RIGHT COLUMN: Active Trades & Offers -->
+        <div class="col-md-8">
+            
+            <!-- SECTION A: Incoming Direct Requests -->
+            <h5 class="fw-bold border-bottom pb-2">Direct Requests for You</h5>
+            {% for trade in direct_trades %}
+                <div class="card mb-3 shadow-sm">
+                    <div class="card-body py-2">
+                        <strong>Dr. {{ trade.requester.username }}</strong> wants your 
+                        <span class="badge bg-secondary">{{ trade.target_assignment.work_type }} on {{ trade.target_assignment.date|date:"M d" }}</span> 
+                        in exchange for their 
+                        <span class="badge bg-dark">{{ trade.offered_assignment.work_type }} on {{ trade.offered_assignment.date|date:"M d" }}</span>.
+                        <div class="mt-2 text-end">
+                            <button class="btn btn-sm btn-success accept-direct-btn" data-trade-id="{{ trade.id }}">Accept</button>
+                        </div>
+                    </div>
+                </div>
+            {% empty %}
+                <p class="text-muted small">No direct requests pending.</p>
+            {% endfor %}
+
+            <!-- SECTION B: Open Market -->
+            <h5 class="fw-bold border-bottom pb-2 mt-4 text-info">Open Market</h5>
+            {% for trade in open_trades %}
+                <div class="card mb-3 shadow-sm border-info">
+                    <div class="card-body py-2">
+                        <strong>Dr. {{ trade.requester.username }}</strong> is offering their 
+                        <span class="badge bg-dark">{{ trade.offered_assignment.work_type }} on {{ trade.offered_assignment.date|date:"M d" }}</span>.
+                        
+                        <!-- The Bidding Box -->
+                        <div class="mt-2 p-2 bg-light rounded border border-info border-opacity-25">
+                            <label class="small fw-bold mb-1 text-info">Make an Offer:</label>
+                            <div class="d-flex">
+                                <select class="form-select form-select-sm me-2" id="bid-select-{{ trade.id }}">
+                                    <!-- Add a default empty option -->
+                                    <option value="" disabled selected>Select a matching shift...</option>
+                                    
+                                    {% for a in my_assignments %}
+                                        <!-- NEW: Only show options that perfectly match the offered work_type -->
+                                        {% if a.work_type == trade.offered_assignment.work_type %}
+                                            <option value="{{ a.id }}">My {{ a.work_type }} on {{ a.date|date:"D, M d" }}</option>
+                                        {% endif %}
+                                    {% endfor %}
+                                </select>
+                                <button class="btn btn-sm btn-info text-white fw-bold submit-bid-btn" data-trade-id="{{ trade.id }}">Submit Bid</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            {% empty %}
+                <p class="text-muted small">There are no open trades on the market right now.</p>
+            {% endfor %}
+
+            <!-- SECTION C: My Outgoing Trades (Status Tracking) -->
+            <h5 class="fw-bold border-bottom pb-2 mt-4 text-secondary">My Outgoing Trades</h5>
+            {% for req in my_requests %}
+                <div class="card mb-3 shadow-sm border-secondary">
+                    <div class="card-header py-1 bg-secondary text-white small fw-bold d-flex justify-content-between align-items-center">
+                        <span>{{ req.trade_type }} Trade</span>
+                        <span class="badge {% if req.status == 'Pending' %}bg-warning text-dark{% elif req.status == 'Completed' %}bg-success{% else %}bg-danger{% endif %}">{{ req.status }}</span>
+                    </div>
+                    <div class="card-body py-2">
+                        You offered: <span class="badge bg-dark">{{ req.offered_assignment.work_type }} on {{ req.offered_assignment.date|date:"M d" }}</span>
+                        
+                        {% if req.trade_type == 'Direct' %}
+                            <br>
+                            <span class="small text-muted">
+                                Targeted: Dr. {{ req.receiver.username }}'s {{ req.target_assignment.work_type }} on {{ req.target_assignment.date|date:"M d" }}
+                            </span>
+                        
+                        {% elif req.trade_type == 'Open' and req.status == 'Pending' %}
+                            <hr class="my-2">
+                            <h6 class="fw-bold small mb-2">Received Bids:</h6>
+                            {% for bid in req.bids.all %}
+                                <div class="d-flex justify-content-between align-items-center mb-1 p-2 bg-light rounded border">
+                                    <span class="small">Dr. {{ bid.bidder.username }} offers: <strong>{{ bid.bid_assignment.work_type }} on {{ bid.bid_assignment.date|date:"M d" }}</strong></span>
+                                    {% if bid.status == 'Pending' %}
+                                        <button class="btn btn-sm btn-success accept-bid-btn py-0 px-2" data-trade-id="{{ req.id }}" data-bid-id="{{ bid.id }}">Accept</button>
+                                    {% else %}
+                                        <span class="badge bg-success">{{ bid.status }}</span>
+                                    {% endif %}
+                                </div>
+                            {% empty %}
+                                <p class="text-muted small mb-0 fst-italic">Waiting for colleagues to place bids...</p>
+                            {% endfor %}
+                        {% endif %}
+                    </div>
+                </div>
+            {% empty %}
+                <p class="text-muted small">You have not initiated any trades this cycle.</p>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+{% csrf_token %}
+
+<script>
+    // --- 1. ADDED: The bulletproof CSRF Cookie Function ---
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        // --- 2. FIXED: Grab the live token from the cookies ---
+        const csrfToken = getCookie('csrftoken');
+        const cycleId = document.getElementById('current-cycle-id').value;
+
+        // Dynamic filtering for Direct Trades
+        const giveAwaySelect = document.getElementById('give-away-select');
+        const targetSelect = document.getElementById('target-select');
+
+        function filterTargetShifts() {
+            if (!giveAwaySelect || !targetSelect) return;
+            
+            const selectedGiveAway = giveAwaySelect.options[giveAwaySelect.selectedIndex];
+            const activeType = selectedGiveAway.getAttribute('data-work-type');
+            
+            let firstValidFound = false;
+
+            Array.from(targetSelect.options).forEach(opt => {
+                if (opt.getAttribute('data-work-type') === activeType) {
+                    opt.style.display = ''; 
+                    if (!firstValidFound) {
+                        opt.selected = true; 
+                        firstValidFound = true;
+                    }
+                } else {
+                    opt.style.display = 'none'; 
+                }
+            });
+        }
+
+        if (giveAwaySelect) {
+            giveAwaySelect.addEventListener('change', filterTargetShifts);
+            filterTargetShifts(); 
+        }
+
+        // UI TOGGLE: Show/Hide the "Target Shift" dropdown
+        const tradeTypeSelect = document.getElementById('trade-type-select');
+        const targetContainer = document.getElementById('direct-target-container');
+        
+        if (tradeTypeSelect) {
+            tradeTypeSelect.addEventListener('change', function() {
+                if (this.value === 'Direct') {
+                    targetContainer.classList.remove('d-none');
+                } else {
+                    targetContainer.classList.add('d-none');
+                }
+            });
+        }
+
+        // SUBMIT A NEW TRADE (Direct or Open)
+        const submitBtn = document.getElementById('submit-trade-btn');
+        if (submitBtn) {
+            submitBtn.addEventListener('click', function() {
+                const tradeType = tradeTypeSelect.value;
+                const offeredId = document.getElementById('give-away-select').value;
+                
+                let payload = {
+                    action: tradeType === 'Direct' ? 'create_direct' : 'create_open',
+                    cycle_id: cycleId,
+                    offered_id: offeredId
+                };
+
+                if (tradeType === 'Direct') {
+                    const targetSelect = document.getElementById('target-select');
+                    const selectedOption = targetSelect.options[targetSelect.selectedIndex];
+                    payload.target_id = targetSelect.value;
+                    payload.receiver_id = selectedOption.getAttribute('data-doc-id');
+                }
+
+                fetch('/api/trade_action/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': csrfToken
+                    },
+                    body: JSON.stringify(payload)
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.error) {
+                        alert(data.error); 
+                    } else {
+                        alert(data.success);
+                        window.location.reload(); 
+                    }
+                })
+                .catch(error => console.error('Error:', error));
+            });
+        }
+
+        // ACCEPT A DIRECT TRADE
+        document.querySelectorAll('.accept-direct-btn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                const tradeId = this.getAttribute('data-trade-id');
+                
+                if (confirm("Are you sure you want to accept this trade? Your schedules will be permanently swapped.")) {
+                    fetch('/api/trade_action/', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': csrfToken
+                        },
+                        body: JSON.stringify({
+                            action: 'accept_trade',
+                            trade_id: tradeId
+                        })
+                    })
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.error) {
+                            alert(data.error);
+                        } else {
+                            alert(data.success);
+                            window.location.reload(); 
+                        }
+                    });
+                }
+            });
+        });
+
+        // SUBMIT A BID ON AN OPEN TRADE
+        document.querySelectorAll('.submit-bid-btn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                const tradeId = this.getAttribute('data-trade-id');
+                const bidAssignmentId = document.getElementById(`bid-select-${tradeId}`).value;
+                
+                // --- 3. FIXED: Stop the user from submitting if they haven't selected a valid shift! ---
+                if (!bidAssignmentId) {
+                    alert("Please select a matching shift from the dropdown before submitting your bid.");
+                    return; 
+                }
+                
+                fetch('/api/trade_action/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': csrfToken
+                    },
+                    body: JSON.stringify({
+                        action: 'submit_bid',
+                        trade_id: tradeId,
+                        bid_assignment_id: bidAssignmentId
+                    })
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.error) {
+                        alert(data.error);
+                    } else {
+                        alert(data.success);
+                        window.location.reload(); 
+                    }
+                });
+            });
+        });
+
+        // ACCEPT A BID ON YOUR OPEN TRADE
+        document.querySelectorAll('.accept-bid-btn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                const tradeId = this.getAttribute('data-trade-id');
+                const bidId = this.getAttribute('data-bid-id');
+                
+                if (confirm("Accept this bid? This will permanently swap your schedule with this doctor and reject all other bids.")) {
+                    fetch('/api/trade_action/', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': csrfToken
+                        },
+                        body: JSON.stringify({
+                            action: 'accept_trade',
+                            trade_id: tradeId,
+                            bid_id: bidId
+                        })
+                    })
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.error) {
+                            alert(data.error);
+                        } else {
+                            alert(data.success);
+                            window.location.reload(); 
+                        }
+                    });
+                }
+            });
+        });
+    });
+</script>
+{% endblock %}

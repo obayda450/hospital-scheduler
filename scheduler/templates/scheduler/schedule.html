@@ -1,0 +1,342 @@
+{% extends "scheduler/layout.html" %}
+
+{% block body %}
+{% if not cycle %}
+<div class="alert alert-warning mt-4">No schedule has been generated yet.</div>
+{% else %}
+
+<!-- 1. The Control Bar (Safely OUTSIDE the print area) -->
+<!-- FIXED: flex-column and gap-3 for mobile stacking -->
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 p-3 bg-white rounded shadow-sm border gap-3">
+    <div class="d-flex align-items-center w-100">
+        <label class="fw-bold me-2 text-nowrap" style="color: var(--primary-dark-green);">Cycle:</label>
+        <select class="form-select border-primary flex-grow-1" id="cycle-selector">
+            {% for c in all_cycles %}
+            <option value="{{ c.id }}" {% if c.id == cycle.id %}selected{% endif %}>
+                {{ c.start_date|date:"M d, Y" }} - {{ c.end_date|date:"M d, Y" }}
+            </option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <!-- FIXED: w-100 for mobile so buttons stretch nicely -->
+    <div class="d-flex flex-wrap gap-2 w-100 justify-content-md-end">
+        <button class="btn btn-outline-primary fw-bold flex-grow-1 flex-md-grow-0" id="toggle-filter-btn">
+            Show My Schedule Only
+        </button>
+        <a href="{% url 'trade_board' %}" class="btn btn-success fw-bold flex-grow-1 flex-md-grow-0">
+            Trade Shifts
+        </a>
+        <button class="btn btn-danger fw-bold flex-grow-1 flex-md-grow-0" id="download-pdf-btn">
+            Download PDF
+        </button>
+    </div>
+</div>
+
+<!-- 2. START OF PRINT AREA -->
+<div id="print-area"> 
+    <!-- Header Section -->
+    <h2 class="mb-4 text-center" style="color: var(--primary-dark-green);">
+        Hospital Schedule
+    </h2>
+
+    <!-- NEW: Scrollable Wrapper for Mobile -->
+    <div class="calendar-wrapper shadow-sm rounded border">
+        <!-- The Calendar Grid -->
+        <div id="calendar-container" class="calendar-grid">
+            <!-- JavaScript will inject the 28 days here -->
+        </div>
+    </div>
+</div>
+<!-- END OF PRINT AREA -->
+
+<!-- Library & Data Bridge -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+{{ assignments_data|json_script:"assignments-data" }}
+
+<style>
+    /* NEW: Enables smooth horizontal swiping on phones */
+    .calendar-wrapper {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        margin-bottom: 40px;
+        background-color: white;
+    }
+
+    /* Google Calendar Style Grid */
+    .calendar-grid {
+        display: grid;
+        /* Force 7 equal columns that shrink to fit */
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        
+        /* NEW: Force the grid to be at least 800px wide so names are never squished */
+        min-width: 800px; 
+        
+        border-top: 1px solid #dadce0;
+        border-left: 1px solid #dadce0;
+        border-radius: 8px;
+        overflow: hidden;
+    }
+
+    .calendar-day {
+        background-color: white;
+        border-bottom: 1px solid #dadce0;
+        border-right: 1px solid #dadce0;
+        min-height: 110px;
+        padding: 4px 6px;
+    }
+
+    .day-number {
+        font-weight: 500;
+        color: #3c4043;
+        text-align: center;
+        font-size: 0.85rem;
+        margin-bottom: 8px;
+    }
+
+    /* Compact Shift Items with tiny dots */
+    .shift-item {
+        font-size: 0.75rem;
+        padding: 2px 4px;
+        margin-bottom: 3px;
+        border-radius: 4px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        display: flex;
+        align-items: center;
+        background-color: #f1f3f4;
+        /* Light gray background */
+        color: #3c4043;
+        font-weight: 500;
+        cursor: default;
+    }
+
+    .shift-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        margin-right: 5px;
+        flex-shrink: 0;
+    }
+
+
+    /* --- PERFECT PRINT FORMATTING --- */
+    @media print {
+
+        /* 1. Hide the navbar and the control bar with the buttons */
+        nav,
+        .d-flex.flex-wrap,
+        .d-flex.flex-column {
+            display: none !important;
+        }
+
+        /* 2. Force the printer into Landscape (wide) mode so the 7 columns fit */
+        @page {
+            size: landscape;
+            margin: 10mm;
+        }
+
+        /* 3. Force the browser to print background colors (keeps your colored dots visible!) */
+        * {
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+        }
+
+        /* 4. Disable the "squish" effect so the names wrap instead of disappearing */
+        .shift-item {
+            white-space: normal !important;
+            overflow: visible !important;
+            font-size: 0.75rem !important;
+            /* Slightly smaller text for paper */
+            height: auto !important;
+        }
+
+        /* 5. Clean up the grid lines for paper */
+        .calendar-wrapper {
+            margin-bottom: 0 !important;
+            border: none !important;
+            box-shadow: none !important;
+        }
+
+        .calendar-grid {
+            border: 2px solid #000;
+            min-width: 100% !important; /* Let it fill the page width on paper */
+        }
+
+        .calendar-day {
+            break-inside: avoid;
+            border-bottom: 1px solid #000;
+            border-right: 1px solid #000;
+            min-height: 80px !important;
+            /* Takes up less vertical space on paper */
+        }
+    }
+</style>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const container = document.querySelector('#calendar-container');
+
+        const startDateStr = "{{ cycle.start_date|date:'Y-m-d' }}";
+        const [year, month, day] = startDateStr.split('-');
+        const cycleStartDate = new Date(year, month - 1, day);
+
+        const currentUsername = "{{ current_username }}";
+        const dataScript = document.getElementById('assignments-data');
+        const assignments = dataScript ? JSON.parse(dataScript.textContent) : [];
+
+        const cycleSelector = document.getElementById('cycle-selector');
+        if (cycleSelector) {
+            cycleSelector.addEventListener('change', function (event) {
+                window.location.href = `/?cycle_id=${event.target.value}`;
+            });
+        }
+
+        const assignmentMap = {};
+        for (let i = 1; i <= 28; i++) {
+            assignmentMap[i] = { 'Admin': [], 'Op': [], 'Shift': [] };
+        }
+        assignments.forEach(a => {
+            if (assignmentMap[a.day]) {
+                assignmentMap[a.day][a.type].push(a);
+            }
+        });
+
+        for (let i = 1; i <= 28; i++) {
+            const dayDiv = document.createElement('div');
+            dayDiv.id = `day-${i}`;
+            dayDiv.className = 'calendar-day';
+
+            const currentDay = new Date(cycleStartDate);
+            currentDay.setDate(cycleStartDate.getDate() + (i - 1));
+
+            // Create the top day header (adds SUN, MON, etc. to the first row)
+            const dayNumber = document.createElement('div');
+            dayNumber.className = 'day-number';
+
+            let dayHTML = `<span style="font-size:1.1rem; line-height: 1;">${currentDay.getDate()}</span>`;
+            if (i <= 7) {
+                const weekday = currentDay.toLocaleDateString('en-US', { weekday: 'short' });
+                dayHTML = `<span class="d-block text-muted mb-1" style="font-size: 0.7rem;">${weekday.toUpperCase()}</span>${dayHTML}`;
+            }
+            dayNumber.innerHTML = dayHTML;
+            dayDiv.appendChild(dayNumber);
+
+            const jsDay = currentDay.getDay();
+            const isWorkday = [0, 1, 2, 3, 4].includes(jsDay); // Sun-Thu
+
+            // --- NEW: DYNAMIC SLOT GENERATION ---
+            // Pull the cycle settings securely from Django, with fallbacks
+            const shiftsPerDay = parseInt("{{ cycle.shifts_per_day }}") || 2;
+            const opsPerWorkday = parseInt("{{ cycle.ops_per_workday }}") || 1;
+            const adminsPerWorkday = parseInt("{{ cycle.admins_per_workday }}") || 2;
+
+            const slots = [];
+            
+            // If it is a workday, add the exact number of Ops and Admins the scheduler chose
+            if (isWorkday) {
+                for (let s = 0; s < opsPerWorkday; s++) { slots.push('Op'); }
+                for (let s = 0; s < adminsPerWorkday; s++) { slots.push('Admin'); }
+            }
+            
+            // Add the exact number of Shifts the scheduler chose (applies to all days)
+            for (let s = 0; s < shiftsPerDay; s++) { slots.push('Shift'); }
+
+
+            slots.forEach(slotType => {
+                const existingAssignment = assignmentMap[i][slotType].shift();
+                const docName = existingAssignment ? existingAssignment.doctor_name : "Unassigned";
+
+                // NEW: Ultra-compact shift row
+                const shiftItem = document.createElement('div');
+                shiftItem.className = 'shift-item';
+                shiftItem.dataset.doctor = docName;
+
+                const dot = document.createElement('div');
+                dot.className = 'shift-dot';
+                dot.style.backgroundColor = slotType === 'Shift' ? '#212529' : (slotType === 'Op' ? '#0d6efd' : '#6c757d');
+
+                const text = document.createElement('span');
+                text.innerText = `${slotType}: ${docName}`;
+                text.style.overflow = 'hidden';
+                text.style.textOverflow = 'ellipsis';
+
+                shiftItem.appendChild(dot);
+                shiftItem.appendChild(text);
+                dayDiv.appendChild(shiftItem);
+            });
+
+            container.appendChild(dayDiv);
+        }
+
+        // The Filter Button Logic (Updated for new styling)
+        let filterActive = false;
+        const filterBtn = document.getElementById('toggle-filter-btn');
+
+        if (filterBtn) {
+            filterBtn.addEventListener('click', function () {
+                filterActive = !filterActive;
+                this.innerText = filterActive ? "Show Full Schedule" : "Show My Schedule Only";
+                this.classList.toggle('btn-outline-primary');
+                this.classList.toggle('btn-primary');
+
+                const allItems = document.querySelectorAll('.shift-item');
+                allItems.forEach(item => {
+                    if (filterActive) {
+                        if (item.dataset.doctor === currentUsername) {
+                            item.style.backgroundColor = '#0d6efd';
+                            item.style.color = 'white';
+                        } else {
+                            item.style.opacity = '0.15';
+                        }
+                    } else {
+                        item.style.backgroundColor = '';
+                        item.style.color = '';
+                        item.style.opacity = '1';
+                    }
+                });
+            });
+        }
+
+        // --- THE FINAL PDF GENERATION LOGIC ---
+        const downloadPdfBtn = document.getElementById('download-pdf-btn');
+        
+        if (downloadPdfBtn) {
+            downloadPdfBtn.addEventListener('click', function() {
+                const originalText = this.innerText;
+                this.innerText = "Generating...";
+                
+                const element = document.getElementById('print-area');
+                
+                // 1. Force the print area to a safe, strict width so the browser can't crop it
+                const originalWidth = element.style.width;
+                element.style.width = '1100px'; 
+                element.style.maxWidth = '1100px';
+                
+                const opt = {
+                    margin:       0.3,
+                    filename:     'Hospital_Schedule.pdf',
+                    html2canvas:  { scale: 2 }, 
+                    jsPDF:        { unit: 'in', format: 'a4', orientation: 'landscape' }
+                };
+                
+                html2pdf().set(opt).from(element).save().then(() => {
+                    // 4. Instantly reset the width back to normal responsive mode
+                    element.style.width = originalWidth;
+                    element.style.maxWidth = '';
+                    downloadPdfBtn.innerText = originalText;
+                }).catch(err => {
+                    // Reset on failure so the button doesn't freeze
+                    element.style.width = originalWidth;
+                    element.style.maxWidth = '';
+                    console.error("PDF Generation Error: ", err);
+                    downloadPdfBtn.innerText = "Download PDF";
+                    alert("An error occurred while generating the PDF.");
+                });
+            });
+        }
+    });
+</script>
+{% endif %}
+{% endblock %}

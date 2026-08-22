@@ -1,0 +1,260 @@
+{% extends "scheduler/layout.html" %}
+
+{% block body %}
+    {% if error_message %}
+        <div class="alert alert-warning mt-4">{{ error_message }}</div>
+    {% else %}
+        <h2 class="mb-4 mt-3 text-center" style="color: var(--primary-dark-green);">
+            Unavailability: {{ cycle.start_date|date:"M d, Y" }} - {{ cycle.end_date|date:"M d, Y" }}
+        </h2>
+        
+        {{ unavailability_data|json_script:"unavailability-data" }}
+        <div class="alert alert-info fw-bold mb-4" id="limit-tracker">
+            <!-- JavaScript will inject the math here -->
+        </div>
+
+        <div id="calendar-container" class="calendar-grid">
+        </div>
+        
+
+<div class="modal fade" id="unavailabilityModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white"
+                style="background-color: var(--primary-dark-green) !important;">
+                <h5 class="modal-title">Log Unavailability</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>Select your unavailability for <strong id="modal-day-display"></strong>:</p>
+
+                <!-- Form to capture the data -->
+                <form id="unavailability-form">
+                    {% csrf_token %}
+                    <input type="hidden" id="selected-day-input">
+
+                    <div class="mb-3">
+                        <label class="form-label">Type of Unavailability</label>
+                        <select class="form-select" id="unavailability-type">
+                            <option value="All">Unavailable for all work</option>
+                            <option value="Day">Unavailable for Admin and Operations (Day)</option>
+                            <option value="Night">Unavailable for Shifts (Night)</option>
+                            <option value="Available" class="text-success fw-bold">Set back to Available (Clear)</option>
+                        </select>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="save-unavailability-btn">Save</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<style>
+    .calendar-grid {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 10px;
+        margin-bottom: 40px;
+    }
+
+    .calendar-day {
+        background-color: white;
+        border: 2px solid #dee2e6;
+        border-radius: 8px;
+        min-height: 120px;
+        padding: 10px;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+        transition: border-color 0.2s ease;
+    }
+
+    .calendar-day:hover {
+        border-color: var(--homs-green);
+    }
+
+    .day-number {
+        font-weight: bold;
+        color: var(--primary-dark-green);
+        margin-bottom: 10px;
+        border-bottom: 1px solid #eee;
+        padding-bottom: 5px;
+    }
+</style>
+
+<script>
+    // --- The bulletproof CSRF Cookie Function ---
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        const container = document.querySelector('#calendar-container');
+
+        // Initialize the Bootstrap Modal
+        const unavailabilityModal = new bootstrap.Modal(document.getElementById('unavailabilityModal'));
+
+        // 1. Read the saved data from Django
+        const savedData = JSON.parse(document.getElementById('unavailability-data').textContent);
+
+        // --- NEW: Calculate and Display the Limit Tracker ---
+        // Fallback to 3 just in case the template variable is empty
+        const allowedUnavailabilities = parseInt("{{ user.allowed_unavailabilities }}") || 3; 
+        let totalUsed = Object.keys(savedData).length; // Counts how many days are in the database
+
+        function updateLimitTracker() {
+            const tracker = document.getElementById('limit-tracker');
+            if (!tracker) return; // Safety check in case you forgot the HTML part!
+
+            const remaining = allowedUnavailabilities - totalUsed;
+            
+            if (remaining > 0) {
+                tracker.className = 'alert alert-info fw-bold mb-4';
+                tracker.innerText = `You have ${remaining} of ${allowedUnavailabilities} unavailabilities left to use this cycle.`;
+            } else {
+                tracker.className = 'alert alert-warning fw-bold mb-4 text-dark';
+                tracker.innerText = `You have used all ${allowedUnavailabilities} unavailabilities for this cycle.`;
+            }
+        }
+        updateLimitTracker(); // Run immediately on page load
+
+
+        // 2. Safely grab the cycle's start date from Django and parse it
+        const startDateStr = "{{ cycle.start_date|date:'Y-m-d' }}";
+        const [year, month, day] = startDateStr.split('-');
+        const cycleStartDate = new Date(year, month - 1, day);
+
+        // 3. Loop exactly 28 times to create the 4-week cycle
+        for (let i = 1; i <= 28; i++) {
+            const dayDiv = document.createElement('div');
+            dayDiv.id = `day-${i}`;
+            dayDiv.className = 'calendar-day';
+            
+            // Calculate the exact calendar date for this specific box
+            const currentDay = new Date(cycleStartDate);
+            currentDay.setDate(cycleStartDate.getDate() + (i - 1));
+            const dateText = currentDay.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+            
+            const dayNumber = document.createElement('div');
+            dayNumber.className = 'day-number';
+            dayNumber.innerHTML = `Day ${i} <br><small class="text-muted fw-normal">${dateText}</small>`;
+            
+            // Create the status badge
+            const statusBadge = document.createElement('span');
+            statusBadge.id = `status-${i}`;
+            
+            // Check if this day number exists in our saved database data
+            if (savedData[i]) {
+                const savedType = savedData[i];
+                if (savedType === 'All') {
+                    statusBadge.innerText = 'Unavailable (All)';
+                    statusBadge.className = 'badge bg-danger mt-2 d-block';
+                } else if (savedType === 'Day') {
+                    statusBadge.innerText = 'Unavailable (Day)';
+                    statusBadge.className = 'badge bg-warning text-dark mt-2 d-block';
+                } else if (savedType === 'Night') {
+                    statusBadge.innerText = 'Unavailable (Night)';
+                    statusBadge.className = 'badge bg-dark mt-2 d-block';
+                }
+            } else {
+                // Default to Available
+                statusBadge.className = 'badge bg-success mt-2 d-block';
+                statusBadge.innerText = 'Available';
+            }
+            
+            dayDiv.appendChild(dayNumber);
+            dayDiv.appendChild(statusBadge); 
+            
+            // Make it clickable
+            dayDiv.style.cursor = 'pointer';
+            dayDiv.addEventListener('click', function() {
+                document.getElementById('modal-day-display').innerText = `Day ${i} (${dateText})`;
+                document.getElementById('selected-day-input').value = i;
+                unavailabilityModal.show();
+            });
+
+            container.appendChild(dayDiv);
+        }
+
+        document.querySelector('#save-unavailability-btn').addEventListener('click', function () {
+            const day = document.querySelector('#selected-day-input').value;
+            const type = document.querySelector('#unavailability-type').value;
+            const csrftoken = getCookie('csrftoken');
+
+            fetch(`/api/unavailability/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrftoken
+                },
+                body: JSON.stringify({
+                    day: day,
+                    type: type
+                })
+            })
+            .then(response => response.json())
+            .then(result => {
+                // The Limit Error Check
+                if (result.error) {
+                    alert(result.error); 
+                    window.location.reload(); 
+                } else {
+                    // 1. Hide the Bootstrap modal
+                    const modalElement = document.getElementById('unavailabilityModal');
+                    const modalInstance = bootstrap.Modal.getInstance(modalElement);
+                    modalInstance.hide();
+
+                    // 2. Update the UI badge for that specific day
+                    const statusBadge = document.querySelector(`#status-${day}`);
+
+                    // --- NEW: Handle the "Available" refund and update math ---
+                    if (type === 'Available') {
+                        statusBadge.innerText = 'Available';
+                        statusBadge.className = 'badge bg-success mt-2 d-block';
+                        
+                        // If it used to be restricted, refund the limit!
+                        if (savedData[day]) {
+                            delete savedData[day];
+                            totalUsed--;
+                            updateLimitTracker();
+                        }
+                    } else if (type === 'All') {
+                        statusBadge.innerText = 'Unavailable (All)';
+                        statusBadge.className = 'badge bg-danger mt-2 d-block'; 
+                    } else if (type === 'Day') {
+                        statusBadge.innerText = 'Unavailable (Day)';
+                        statusBadge.className = 'badge bg-warning text-dark mt-2 d-block'; 
+                    } else if (type === 'Night') {
+                        statusBadge.innerText = 'Unavailable (Night)';
+                        statusBadge.className = 'badge bg-dark mt-2 d-block'; 
+                    }
+
+                    // If it's a new restriction (not Available, and wasn't previously restricted), subtract from limit
+                    if (type !== 'Available' && !savedData[day]) {
+                        savedData[day] = type;
+                        totalUsed++;
+                        updateLimitTracker();
+                    }
+                }
+            })
+            .catch(error => {
+                console.error("Error saving unavailability:", error);
+            });
+        });
+    });
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,33 @@
+/* Define the brand colors based on the logos */
+:root {
+    --primary-dark-green: #0b3b24; /* The deep green from the eagle background */
+    --accent-gold: #d4b473;        /* The gold from the eagle */
+    --homs-green: #2b7a3e;         /* The bright green from the university seal */
+}
+
+/* Custom Navbar Styling */
+.custom-navbar {
+    background-color: var(--primary-dark-green);
+    box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+}
+
+.custom-navbar .nav-link {
+    color: white !important;
+    transition: color 0.3s ease;
+}
+
+.custom-navbar .nav-link:hover {
+    color: var(--accent-gold) !important;
+}
+
+/* Custom Button Styling */
+.btn-primary {
+    background-color: var(--homs-green);
+    border-color: var(--homs-green);
+    color: white;
+}
+
+.btn-primary:hover {
+    background-color: var(--primary-dark-green);
+    border-color: var(--primary-dark-green);
+}

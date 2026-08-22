@@ -1,0 +1,298 @@
+{% extends "scheduler/layout.html" %}
+
+{% block body %}
+<div class="container-fluid mt-4 px-2 px-md-4">
+    
+    <!-- FIXED: Mobile-responsive header with stacking buttons -->
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-center mb-4 gap-3">
+        <div class="d-grid w-100 d-md-block" style="flex: 1;">
+            <a href="{% url 'scheduler_dashboard' %}" class="btn btn-outline-secondary fw-bold">
+                &larr; Back
+            </a>
+        </div>
+        
+        <div class="text-center w-100" style="flex: 2;">
+            <h4 class="mb-0 fw-bold" style="color: var(--primary-dark-green); font-size: clamp(1.1rem, 4vw, 1.5rem);">
+                Editing: {{ cycle.start_date|date:"M d" }} - {{ cycle.end_date|date:"M d, Y" }}
+            </h4>
+        </div>
+        
+        <div class="d-grid w-100 d-md-block text-md-end" style="flex: 1;">
+            {% csrf_token %}
+            <button class="btn btn-success fw-bold" id="save-changes-btn">
+                Save All Changes
+            </button>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- Table Section -->
+        <div class="row mb-4 px-0 mx-0">
+            <div class="col-12 px-0">
+                <div class="card shadow-sm">
+                    <div class="card-header bg-dark text-white fw-bold">
+                        Shift Distribution Summary
+                    </div>
+                    <!-- FIXED: Added text-nowrap so columns don't squish on mobile -->
+                    <div class="card-body p-0 table-responsive">
+                        <table class="table table-sm table-striped mb-0 text-center text-nowrap">
+                            <thead class="table-light">
+                                <tr>
+                                    <th class="text-start px-3">Doctor</th>
+                                    <th>Admin</th>
+                                    <th>Op</th>
+                                    <th>Night</th>
+                                    <th class="text-primary px-3">Total</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for doc in doctors_stats %}
+                                <tr>
+                                    <td class="text-start fw-bold px-3">{{ doc.username }}</td>
+                                    <td>{{ doc.admin_count }}</td>
+                                    <td>{{ doc.op_count }}</td>
+                                    <td>{{ doc.shift_count }}</td>
+                                    <td class="text-primary fw-bold px-3">{{ doc.total_count }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Calendar Section -->
+        <div class="row px-0 mx-0">
+            <div class="col-12 px-0">
+                {{ doctors_list|json_script:"doctors-list" }}
+                {{ assignments_data|json_script:"assignments-data" }}
+
+                <!-- FIXED: Wrapped the calendar in a horizontal scrolling container -->
+                <div class="calendar-wrapper shadow-sm rounded border">
+                    <div id="calendar-container" class="calendar-grid">
+                        <!-- JS will inject the 28 days with dropdowns here -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    /* NEW: Enables smooth horizontal swiping on phones */
+    .calendar-wrapper {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        margin-bottom: 40px;
+        background-color: white;
+    }
+
+    /* Google Calendar Grid */
+    .calendar-grid {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        
+        /* NEW: Force grid to be wide enough so dropdowns never squish */
+        min-width: 900px; 
+        
+        border-top: 1px solid #dadce0;
+        border-left: 1px solid #dadce0;
+        border-radius: 8px;
+        overflow: hidden;
+    }
+    
+    .calendar-day {
+        background-color: white;
+        border-bottom: 1px solid #dadce0;
+        border-right: 1px solid #dadce0;
+        min-height: 120px;
+        padding: 4px;
+    }
+    
+    .day-number {
+        font-weight: 500;
+        color: #3c4043;
+        text-align: center;
+        font-size: 0.8rem;
+        margin-bottom: 6px;
+    }
+    
+    /* Compact Editor Labels and Dropdowns */
+    .shift-label-compact {
+        font-size: 0.65rem;
+        font-weight: bold;
+        color: #555;
+        margin-top: 2px;
+        padding-left: 2px;
+    }
+    
+    .shift-select {
+        font-size: 0.75rem;
+        padding: 1px 16px 1px 2px; 
+        height: auto;
+        margin-bottom: 2px;
+        width: 100%;
+        border: 1px solid #ced4da;
+        border-radius: 3px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        overflow: hidden;
+        background-color: #f8f9fa;
+    }
+</style>
+
+<script>
+    // Bulletproof CSRF Cookie Function
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const startDateStr = "{{ cycle.start_date|date:'Y-m-d' }}";
+        const [year, month, day] = startDateStr.split('-');
+        const cycleStartDate = new Date(year, month - 1, day);
+
+        const doctors = JSON.parse(document.getElementById('doctors-list').textContent);
+        const assignments = JSON.parse(document.getElementById('assignments-data').textContent);
+
+        const assignmentMap = {};
+        for (let i = 1; i <= 28; i++) {
+            assignmentMap[i] = { 'Admin': [], 'Op': [], 'Shift': [] };
+        }
+        assignments.forEach(a => {
+            if (assignmentMap[a.day]) {
+                assignmentMap[a.day][a.type].push(a);
+            }
+        });
+
+        const container = document.getElementById('calendar-container');
+
+        for (let i = 1; i <= 28; i++) {
+            const dayDiv = document.createElement('div');
+            dayDiv.className = 'calendar-day';
+            
+            const currentDay = new Date(cycleStartDate);
+            currentDay.setDate(cycleStartDate.getDate() + (i - 1));
+            
+            // Generate the day headers
+            const dayNumber = document.createElement('div');
+            dayNumber.className = 'day-number';
+            
+            let dayHTML = `<span style="font-size:1rem; line-height: 1;">${currentDay.getDate()}</span>`;
+            if (i <= 7) {
+                const weekday = currentDay.toLocaleDateString('en-US', { weekday: 'short' });
+                dayHTML = `<span class="d-block text-muted mb-1" style="font-size: 0.7rem;">${weekday.toUpperCase()}</span>${dayHTML}`;
+            }
+            dayNumber.innerHTML = dayHTML;
+            dayDiv.appendChild(dayNumber);
+
+            const jsDay = currentDay.getDay();
+            const isWorkday = [0, 1, 2, 3, 4].includes(jsDay);
+
+            // Dynamic slot generation based on cycle settings
+            const shiftsPerDay = parseInt("{{ cycle.shifts_per_day }}") || 2;
+            const opsPerWorkday = parseInt("{{ cycle.ops_per_workday }}") || 1;
+            const adminsPerWorkday = parseInt("{{ cycle.admins_per_workday }}") || 2;
+
+            const slots = [];
+            
+            if (isWorkday) {
+                for (let s = 0; s < opsPerWorkday; s++) { slots.push('Op'); }
+                for (let s = 0; s < adminsPerWorkday; s++) { slots.push('Admin'); }
+            }
+            
+            for (let s = 0; s < shiftsPerDay; s++) { slots.push('Shift'); }
+
+            slots.forEach(slotType => {
+                const existingAssignment = assignmentMap[i][slotType].shift();
+
+                const slotDiv = document.createElement('div');
+                
+                // Tiny text label instead of a badge
+                const label = document.createElement('div');
+                label.className = 'shift-label-compact';
+                
+                // Add a matching colored dot next to the label
+                const dotColor = slotType === 'Shift' ? '#212529' : (slotType === 'Op' ? '#0d6efd' : '#6c757d');
+                label.innerHTML = `<span style="display:inline-block; width:6px; height:6px; border-radius:50%; background-color:${dotColor}; margin-right:3px;"></span>${slotType}`;
+                slotDiv.appendChild(label);
+
+                const select = document.createElement('select');
+                select.className = 'form-select shift-select';
+                
+                if (existingAssignment) {
+                    select.dataset.assignmentId = existingAssignment.id;
+                }
+
+                doctors.forEach(doc => {
+                    const opt = document.createElement('option');
+                    opt.value = doc.id;
+                    opt.innerText = doc.username;
+                    
+                    if (existingAssignment && existingAssignment.doctor_id === doc.id) {
+                        opt.selected = true;
+                    }
+                    select.appendChild(opt);
+                });
+
+                slotDiv.appendChild(select);
+                dayDiv.appendChild(slotDiv);
+            });
+
+            container.appendChild(dayDiv);
+        }
+
+        // SAVE BUTTON LOGIC
+        document.getElementById('save-changes-btn').addEventListener('click', function() {
+            const saveBtn = this;
+            saveBtn.innerText = "Saving...";
+            saveBtn.disabled = true;
+
+            const selects = document.querySelectorAll('.shift-select');
+            const updates = [];
+            
+            selects.forEach(select => {
+                if (select.dataset.assignmentId) {
+                    updates.push({
+                        assignment_id: select.dataset.assignmentId,
+                        new_doctor_id: select.value
+                    });
+                }
+            });
+
+            const csrftoken = getCookie('csrftoken');
+            
+            fetch(`/api/save_edits/`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrftoken
+                },
+                body: JSON.stringify({ updates: updates })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    window.location.reload(); 
+                } else {
+                    alert("Error saving schedule.");
+                    saveBtn.innerText = "Save All Changes";
+                    saveBtn.disabled = false;
+                }
+            });
+        });
+    });
+</script>
+{% endblock %}

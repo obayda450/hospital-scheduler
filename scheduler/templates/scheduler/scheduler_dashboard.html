@@ -1,0 +1,132 @@
+{% extends "scheduler/layout.html" %}
+
+{% block body %}
+<div class="container mt-4">
+    <h2 class="mb-4" style="color: var(--primary-dark-green);">Scheduler Control Panel</h2>
+
+    <!-- Display Success/Error Messages -->
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags }} fw-bold">{{ message }}</div>
+        {% endfor %}
+    {% endif %}
+
+    <div class="row">
+        <!-- CREATE NEW CYCLE CARD -->
+        <div class="col-md-4 mb-4">
+            <div class="card shadow-sm border-primary">
+                <div class="card-header bg-primary text-white fw-bold">
+                    Create New Cycle
+                </div>
+                <div class="card-body">
+                    <form method="POST">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="create_cycle">
+                        
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Start Date</label>
+                            <!-- The HTML5 date picker ensures valid formatting -->
+                            <input type="date" class="form-control border-primary" name="start_date" required>
+                        </div>
+                        
+                        <!-- NEW: Dynamic Shift Settings -->
+                        <div class="row mb-4">
+                            <div class="col-md-4">
+                                <label class="fw-bold small text-muted">Shifts (Every Day)</label>
+                                <input type="number" name="shifts_per_day" class="form-control" value="2" min="0" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="fw-bold small text-muted">Ops (Sun-Thu)</label>
+                                <input type="number" name="ops_per_workday" class="form-control" value="1" min="0" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="fw-bold small text-muted">Admins (Sun-Thu)</label>
+                                <input type="number" name="admins_per_workday" class="form-control" value="2" min="0" required>
+                            </div>
+                        </div>
+
+                        <p class="text-muted small">The 28-day window will be calculated automatically.</p>
+                        <button type="submit" class="btn btn-primary w-100 fw-bold">Create Cycle</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- CYCLE MANAGEMENT TABLE -->
+        <div class="col-md-8">
+            <div class="card shadow-sm">
+                <div class="card-header bg-dark text-white fw-bold">
+                    Cycle Management
+                </div>
+                <div class="card-body p-0">
+                    <table class="table table-hover mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Dates</th>
+                                <th>Status</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for c in cycles %}
+                            <tr>
+                                <td class="align-middle">
+                                    {{ c.start_date|date:"M d, Y" }} - {{ c.end_date|date:"M d, Y" }}
+                                </td>
+                                <td class="align-middle">
+                                    {% if c.is_published %}
+                                        <span class="badge bg-success">Published</span>
+                                    {% else %}
+                                        <span class="badge bg-secondary">Draft</span>
+                                    {% endif %}
+                                </td>
+                                
+                                <!-- THE UPDATED ACTION COLUMN -->
+                                <td class="align-middle">
+                                    {% if c.is_generated %}
+                                        
+                                        <!-- Show the Edit Schedule button -->
+                                        <a href="{% url 'edit_schedule' c.id %}" class="btn btn-sm btn-warning text-dark fw-bold mb-1">
+                                            Edit Schedule
+                                        </a>
+                                        
+                                        <!-- NEW: Show Publish button only if it is NOT published yet -->
+                                        {% if not c.is_published %}
+                                            <form method="POST" class="d-inline">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="action" value="publish">
+                                                <input type="hidden" name="cycle_id" value="{{ c.id }}">
+                                                <button type="submit" class="btn btn-sm btn-primary fw-bold mb-1" onclick="return confirm('Are you sure you want to publish this schedule?');">
+                                                    Publish
+                                                </button>
+                                            </form>
+                                        {% endif %}
+                                        
+                                    {% else %}
+                                        
+                                        <!-- Show Generate only if not generated -->
+                                        <form method="POST" class="d-inline">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="generate">
+                                            <input type="hidden" name="cycle_id" value="{{ c.id }}">
+                                            <button type="submit" class="btn btn-sm btn-outline-success fw-bold">
+                                                Generate Schedule
+                                            </button>
+                                        </form>
+                                        
+                                    {% endif %}
+                                </td>
+                                <!-- END ACTION COLUMN -->
+                                
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="3" class="text-center text-muted">No cycles created yet.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
