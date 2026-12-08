@@ -1,69 +1,137 @@
 # Hospital Shift Scheduler (HHS)
 
-A full-stack web application built with Django and JavaScript to streamline medical staff shift scheduling, automate roster distribution, and manage peer-to-peer shift swaps in hospital departments.
+A full-stack web application built with Django and JavaScript to automate hospital staff shift scheduling, manage monthly rosters, and facilitate peer-to-peer shift exchanges.
 
-🔗 **Live Demo:** [Add your PythonAnywhere URL here]  
-🎥 **Video Walkthrough:** [Add your YouTube/Demo link here]
+**Tech Stack:** Python · Django · JavaScript · HTML5 · CSS3 · SQLite
 
----
-
-## 📋 Overview
-
-Coordinating shifts for a cohort of medical doctors involves balancing complex constraints, preventing scheduling conflicts, and handling last-minute availability changes. **Hospital Shift Scheduler (HHS)** replaces manual spreadsheet coordination with an interactive, role-based web platform where administrators can generate and adjust schedules while doctors can view rosters and trade shifts seamlessly.
+**Live Demo:** [HHS Application](https://hhsscheduler.pythonanywhere.com/)  
+**Video Walkthrough:** [Watch the Demo](https://youtu.be/NxuaaMsmBAU)
 
 ---
 
-## ✨ Key Features
+## Overview
 
-- **Custom Scheduling Engine:** Automates monthly shift allocation across multiple doctors while enforcing scheduling rules and fairness constraints.
-- **Interactive Grid Interface:** Dynamic administrative schedule view built with responsive CSS Grid, allowing real-time inspection and adjustments across desktop and mobile devices.
-- **Peer-to-Peer Shift Trading:** Enables doctors to propose, review, and accept shift swaps with colleagues, automatically updating the master roster upon approval.
-- **Role-Based Access Control (RBAC):** Distinct permission tiers separating department administrators (schedule generation, override controls, user management) from medical staff (personal schedule views, swap requests).
-- **Mobile-Responsive Design:** Optimized schedule tables and navigation for doctors checking shifts on the go.
+Managing hospital staff schedules involves balancing workload distribution, avoiding scheduling conflicts, and accommodating availability changes.
 
----
+Hospital Shift Scheduler (HHS) addresses these challenges by replacing manual spreadsheet-based coordination with a centralized web application.
 
-## 🛠️ Tech Stack
+The system provides administrators with tools to generate and manage monthly rosters, while medical staff can access their schedules, manage their availability, and coordinate shift exchanges through an integrated workflow.
 
-- **Backend:** Python, Django
-- **Frontend:** HTML5, CSS3 (Responsive CSS Grid), Vanilla JavaScript
-- **Database:** SQLite
-- **Deployment:** PythonAnywhere
+## Key Features
 
----
+### Automated Shift Scheduling
+- Custom scheduling logic for monthly shift allocation.
+- Workload distribution across medical staff.
+- Scheduling constraints to help prevent conflicts.
 
-## 📂 Project Structure
+### Interactive Schedule Management
+- Dynamic administrative scheduling interface.
+- Responsive CSS Grid-based roster visualization.
+- Schedule inspection and manual adjustments.
+- Schedule filtering and PDF export.
+
+### Shift Exchange Workflow
+- Doctors can propose shift exchanges with colleagues.
+- Exchange requests can be reviewed and accepted.
+- Approved exchanges update the master schedule.
+
+### User Profiles & Availability
+- Individual doctor profile management.
+- Vacation Mode for managing availability.
+
+### Role-Based Access Control
+- Separate administrative and staff permissions.
+- Administrative controls for schedule management and user administration.
+- Staff access to personal schedules and shift exchange requests.
+
+### Responsive Interface
+- Mobile-friendly schedule visualization.
+- Responsive layouts for desktop and mobile devices.
+
+## Technology Stack
+
+| Component | Technologies |
+|---|---|
+| Backend | Python, Django |
+| Frontend | HTML5, CSS3, Vanilla JavaScript |
+| Database | SQLite |
+| Deployment | PythonAnywhere |
+
+## Project Structure
 
 ```text
 hospital-scheduler/
-├── HHS/                # Main Django project configuration and settings
-├── scheduler/          # Core application (models, scheduling logic, views, templates, static assets)
-├── manage.py           # Django CLI utility
-└── requirements.txt    # Python dependencies
+├── HHS/
+│   ├── settings.py
+│   ├── urls.py
+│   └── wsgi.py
+├── scheduler/
+│   ├── models.py
+│   ├── views.py
+│   ├── templates/
+│   └── static/
+├── manage.py
+├── requirements.txt
+└── README.md
+```
 
-🚀 Local Setup & Installation
-Clone the repository:
+## Local Setup and Installation
 
-Bash
-git clone [https://github.com/obayda450/hospital-scheduler.git](https://github.com/obayda450/hospital-scheduler.git)
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/obayda450/hospital-scheduler.git
 cd hospital-scheduler
-Create and activate a virtual environment:
+```
 
-Bash
+### 2. Create a virtual environment
+
+```bash
 python -m venv venv
-# On Windows:
+```
+
+Activate it:
+
+**Windows**
+```bash
 venv\Scripts\activate
-# On macOS/Linux:
+```
+
+**macOS / Linux**
+```bash
 source venv/bin/activate
-Install dependencies:
+```
 
-Bash
+### 3. Install dependencies
+
+```bash
 pip install -r requirements.txt
-Apply database migrations and run the server:
+```
 
-Bash
+### 4. Apply database migrations
+
+```bash
 python manage.py migrate
+```
+
+### 5. Start the development server
+
+```bash
 python manage.py runserver
-Open http://127.0.0.1:8000/ in your browser.
+```
 
+Open the application at:
 
+http://127.0.0.1:8000/
+
+## Project Context
+
+Developed as a CS50 Web Programming with Python and JavaScript Capstone project.
+
+The project demonstrates practical experience with Django application development, database-driven web applications, scheduling logic, role-based access control, and responsive frontend development.
+
+## Author
+
+**Obayda Husaini**
+
+- GitHub: [@obayda450](https://github.com/obayda450)
