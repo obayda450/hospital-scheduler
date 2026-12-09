@@ -8,7 +8,16 @@ A full-stack web application built with Django and JavaScript to automate hospit
 **Video Walkthrough:** [Watch the Demo](https://youtu.be/NxuaaMsmBAU)
 
 ---
+## Demo Credentials
 
+You can explore the Hospital Shift Scheduler using the following demo accounts:
+
+| Username | Password | Role |
+|---|---|---|
+| `test1` | `aassddff` | Scheduler |
+| `test2` | `ffddssaa` | Regular User |
+
+**Note:** These accounts are provided for demonstration purposes only. Please do not use real personal or medical information when exploring the application.
 ## Overview
 
 Managing hospital staff schedules involves balancing workload distribution, avoiding scheduling conflicts, and accommodating availability changes.
